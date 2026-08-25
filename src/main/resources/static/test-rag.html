@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Milvus RAG 测试</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --bg: #f1f5f9;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --text-light: #64748b;
+            --border: #e2e8f0;
+            --success: #10b981;
+            --danger: #ef4444;
+        }
+
+        body {
+            font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 860px;
+            background: var(--card-bg);
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 90vh;
+        }
+
+        /* 头部 */
+        .header {
+            background: linear-gradient(90deg, var(--primary), #8b5cf6);
+            color: #fff;
+            padding: 20px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+
+        .header .subtitle {
+            font-size: 12px;
+            opacity: 0.85;
+            margin-top: 4px;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.18);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #94a3b8;
+            transition: background 0.3s;
+        }
+
+        .status-dot.streaming {
+            background: var(--success);
+            animation: pulse 1.2s infinite;
+        }
+
+        .status-dot.error {
+            background: var(--danger);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        /* 文档上传区 */
+        .upload-area {
+            padding: 16px 28px;
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .upload-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .file-input-wrap {
+            flex: 1;
+            min-width: 200px;
+            position: relative;
+        }
+
+        .file-input-wrap input[type="file"] {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            cursor: pointer;
+            width: 100%;
+        }
+
+        .file-label {
+            display: block;
+            padding: 10px 16px;
+            border: 2px dashed var(--border);
+            border-radius: 10px;
+            color: var(--text-light);
+            font-size: 13px;
+            text-align: center;
+            transition: all 0.2s;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .file-input-wrap:hover .file-label {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: #eef2ff;
+        }
+
+        .upload-btn {
+            padding: 0 22px;
+            height: 44px;
+            border: none;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: linear-gradient(90deg, var(--primary), #8b5cf6);
+            color: #fff;
+            white-space: nowrap;
+        }
+
+        .upload-btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+
+        .upload-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .upload-result {
+            margin-top: 10px;
+            font-size: 13px;
+            color: var(--text-light);
+            display: none;
+        }
+
+        .upload-result.success {
+            display: block;
+            color: var(--success);
+        }
+
+        .upload-result.error {
+            display: block;
+            color: var(--danger);
+        }
+
+        /* 消息区 */
+        .chat-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px 28px;
+            background: var(--bg);
+        }
+
+        .chat-area::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .chat-area::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+
+        .message {
+            display: flex;
+            margin-bottom: 18px;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            justify-content: flex-end;
+        }
+
+        .bubble {
+            max-width: 75%;
+            padding: 12px 16px;
+            border-radius: 14px;
+            font-size: 14px;
+            line-height: 1.7;
+            word-break: break-word;
+            white-space: pre-wrap;
+        }
+
+        .message.user .bubble {
+            background: var(--primary);
+            color: #fff;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.ai .bubble {
+            background: #fff;
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-bottom-left-radius: 4px;
+        }
+
+        .meta {
+            font-size: 11px;
+            color: var(--text-light);
+            margin: 4px 4px 0;
+        }
+
+        .message.user .meta {
+            text-align: right;
+        }
+
+        /* 加载动画 */
+        .loading-dots span {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--primary);
+            margin-right: 4px;
+            animation: bounce 1.2s infinite;
+        }
+
+        .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); opacity: 0.4; }
+            50% { transform: translateY(-5px); opacity: 1; }
+        }
+
+        .empty-tip {
+            text-align: center;
+            color: var(--text-light);
+            font-size: 14px;
+            margin-top: 60px;
+        }
+
+        .empty-tip .icon {
+            font-size: 42px;
+            margin-bottom: 12px;
+        }
+
+        /* 输入区 */
+        .input-area {
+            padding: 18px 28px;
+            background: var(--card-bg);
+            border-top: 1px solid var(--border);
+        }
+
+        .input-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        #messageInput {
+            flex: 1;
+            padding: 12px 16px;
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+            font-family: inherit;
+            resize: none;
+            height: 48px;
+        }
+
+        #messageInput:focus {
+            border-color: var(--primary);
+        }
+
+        .topk-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--text-light);
+            white-space: nowrap;
+        }
+
+        #topkInput {
+            width: 56px;
+            height: 34px;
+            padding: 4px 8px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            font-size: 13px;
+            outline: none;
+            text-align: center;
+            transition: border-color 0.2s;
+        }
+
+        #topkInput:focus {
+            border-color: var(--primary);
+        }
+
+        .btn {
+            padding: 0 22px;
+            border: none;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            height: 48px;
+            white-space: nowrap;
+        }
+
+        #sendBtn {
+            background: linear-gradient(90deg, var(--primary), #8b5cf6);
+            color: #fff;
+        }
+
+        #sendBtn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+
+        #sendBtn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        #clearBtn {
+            background: #f1f5f9;
+            color: var(--text-light);
+        }
+
+        #clearBtn:hover {
+            background: #e2e8f0;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <div>
+            <h1>Milvus RAG 测试</h1>
+            <div class="subtitle">上传: POST /ai/rag/milvus/upload &nbsp;|&nbsp; 问答: GET /ai/rag/milvus/ask</div>
+        </div>
+        <div class="status-badge">
+            <span class="status-dot" id="statusDot"></span>
+            <span id="statusText">空闲</span>
+        </div>
+    </div>
+
+    <!-- 文档上传区 -->
+    <div class="upload-area">
+        <div class="upload-row">
+            <div class="file-input-wrap">
+                <input type="file" id="fileInput" accept=".txt,.md,.pdf,.doc,.docx">
+                <label class="file-label" for="fileInput" id="fileLabel">点击选择文档（txt / md / pdf / doc）</label>
+            </div>
+            <button class="upload-btn" id="uploadBtn">上传文档</button>
+        </div>
+        <div class="upload-result" id="uploadResult"></div>
+    </div>
+
+    <!-- 对话区 -->
+    <div class="chat-area" id="chatArea">
+        <div class="empty-tip" id="emptyTip">
+            <div class="icon">&#x1F4DA;</div>
+            <div>上传文档到知识库后，输入问题体验 RAG 检索增强问答</div>
+        </div>
+    </div>
+
+    <!-- 提问区 -->
+    <div class="input-area">
+        <div class="input-row">
+            <textarea id="messageInput" placeholder="输入问题，Enter 发送，Shift+Enter 换行..." rows="1"></textarea>
+            <div class="topk-wrap">
+                topK
+                <input type="number" id="topkInput" value="3" min="1" max="10" title="检索返回的相似文档数量">
+            </div>
+            <button class="btn" id="sendBtn">提问</button>
+            <button class="btn" id="clearBtn">清空</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const chatArea = document.getElementById('chatArea');
+    const emptyTip = document.getElementById('emptyTip');
+    const messageInput = document.getElementById('messageInput');
+    const topkInput = document.getElementById('topkInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const fileInput = document.getElementById('fileInput');
+    const fileLabel = document.getElementById('fileLabel');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const uploadResult = document.getElementById('uploadResult');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+
+    function setStatus(state, text) {
+        statusDot.className = 'status-dot' + (state ? ' ' + state : '');
+        statusText.textContent = text;
+    }
+
+    function createMessage(role, text) {
+        emptyTip.style.display = 'none';
+        const wrapper = document.createElement('div');
+        const msg = document.createElement('div');
+        msg.className = 'message ' + role;
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        bubble.textContent = text;
+        msg.appendChild(bubble);
+        wrapper.appendChild(msg);
+        chatArea.appendChild(wrapper);
+        return { wrapper, msg, bubble };
+    }
+
+    function scrollToBottom() {
+        chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    /* ---------- 文档上传 ---------- */
+    fileInput.addEventListener('change', () => {
+        fileLabel.textContent = fileInput.files.length > 0 ? fileInput.files[0].name : '点击选择文档（txt / md / pdf / doc）';
+        fileLabel.style.color = fileInput.files.length > 0 ? 'var(--primary)' : '';
+        fileLabel.style.borderColor = fileInput.files.length > 0 ? 'var(--primary)' : '';
+        uploadResult.className = 'upload-result';
+    });
+
+    uploadBtn.addEventListener('click', () => {
+        if (!fileInput.files.length) {
+            uploadResult.textContent = '请先选择要上传的文档';
+            uploadResult.className = 'upload-result error';
+            return;
+        }
+
+        uploadBtn.disabled = true;
+        uploadResult.textContent = '上传中...';
+        uploadResult.className = 'upload-result';
+
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+
+        // 上传接口: POST /ai/rag/milvus/upload
+        fetch('/ai/rag/milvus/upload', {
+            method: 'POST',
+            body: formData
+        })
+            .then(res => res.text())
+            .then(text => {
+                uploadResult.textContent = text;
+                uploadResult.className = 'upload-result ' + (text.includes('成功') ? 'success' : 'error');
+                if (text.includes('成功')) {
+                    fileInput.value = '';
+                    fileLabel.textContent = '点击选择文档（txt / md / pdf / doc）';
+                    fileLabel.style.color = '';
+                    fileLabel.style.borderColor = '';
+                }
+            })
+            .catch(err => {
+                uploadResult.textContent = '上传失败: ' + err.message;
+                uploadResult.className = 'upload-result error';
+            })
+            .finally(() => {
+                uploadBtn.disabled = false;
+            });
+    });
+
+    /* ---------- RAG 问答 ---------- */
+    function sendAsk() {
+        const question = messageInput.value.trim();
+        if (!question) return;
+        if (sendBtn.disabled) return;
+
+        let topK = parseInt(topkInput.value);
+        if (isNaN(topK) || topK < 1) topK = 1;
+        if (topK > 10) topK = 10;
+        topkInput.value = topK;
+
+        messageInput.value = '';
+        createMessage('user', question);
+
+        // 创建 AI 气泡与加载动画
+        const ai = createMessage('ai', '');
+        const loading = document.createElement('div');
+        loading.className = 'loading-dots';
+        loading.innerHTML = '<span></span><span></span><span></span>';
+        ai.bubble.appendChild(loading);
+
+        sendBtn.disabled = true;
+        setStatus('streaming', '检索中...');
+
+        const startTime = Date.now();
+
+        // 问答接口: GET /ai/rag/milvus/ask?question=xxx&topK=3
+        fetch('/ai/rag/milvus/ask?question=' + encodeURIComponent(question) + '&topK=' + topK)
+            .then(res => res.text())
+            .then(text => {
+                loading.remove();
+                ai.bubble.textContent = text || '（未收到响应内容，请检查后端服务是否启动）';
+                if (!text) {
+                    setStatus('error', '无响应');
+                } else {
+                    setStatus('', '已完成');
+                }
+                const seconds = ((Date.now() - startTime) / 1000).toFixed(1);
+                const meta = document.createElement('div');
+                meta.className = 'meta';
+                meta.textContent = `topK=${topK} · ${text.length} 字 · 耗时 ${seconds}s`;
+                ai.wrapper.appendChild(meta);
+            })
+            .catch(err => {
+                loading.remove();
+                ai.bubble.textContent = '请求失败: ' + err.message;
+                setStatus('error', '失败');
+                const meta = document.createElement('div');
+                meta.className = 'meta';
+                meta.textContent = '请检查后端服务是否启动';
+                ai.wrapper.appendChild(meta);
+            })
+            .finally(() => {
+                sendBtn.disabled = false;
+                scrollToBottom();
+            });
+    }
+
+    // 清空对话
+    clearBtn.addEventListener('click', () => {
+        chatArea.querySelectorAll('.message').forEach(el => {
+            el.parentElement.remove();
+        });
+        emptyTip.style.display = 'block';
+        setStatus('', '空闲');
+    });
+
+    // Enter 发送，Shift+Enter 换行
+    messageInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendAsk();
+        }
+    });
+
+    sendBtn.addEventListener('click', sendAsk);
+</script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+server:
+  port: 8080
+
+# 日志格式：%X{traceId} 输出 TraceIdFilter 放入 MDC 的链路追踪 ID
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %X{traceId:-} %logger{40} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %X{traceId:-} %logger{40} - %msg%n"
+
+spring:
+  # 数据源配置（Druid 连接池）
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://127.0.0.1:3306/ai-agent?characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:Nuist@123}
+    # druid-spring-boot-starter 自动配置（前缀必须为 spring.datasource.druid）
+    druid:
+      # 连接池基础参数
+      initial-size: 5
+      min-idle: 5
+      max-active: 20
+      max-wait: 60000
+      # 空闲连接回收
+      time-between-eviction-runs-millis: 60000
+      min-evictable-idle-time-millis: 300000
+      # 连接有效性检测
+      validation-query: SELECT 1
+      test-while-idle: true
+      test-on-borrow: false
+      test-on-return: false
+      # 安全：关闭 Druid 监控页，避免未授权访问 /druid（历史 CVE 风险点）
+      stat-view-servlet:
+        enabled: false
+
+  # MyBatis 配置（纯 MyBatis，非 MyBatis-Plus）
+  mybatis:
+    type-aliases-package: com.airi.ai.agent.pojo
+    configuration:
+      # SQL 日志输出（开发环境开启，生产环境关闭）
+      log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+      # 下划线转驼峰映射
+      map-underscore-to-camel-case: true
+    # XML 映射文件位置
+    mapper-locations: classpath:mapper/*.xml
+
+  # Spring AI 配置
+  ai:
+    # DashScope 大模型配置
+    dashscope:
+      api-key: sk-1643a477bf634a5a91ce14662e263048
+      chat:
+        options:
+          model: qwen-plus
+          temperature: 0.3
+      # 系统提示词
+      prompt: |
+        你是艾瑞电商的 AI 客服小艾，专注于帮助用户解答购物相关问题。
+
+        你的职责包括：
+        1. 解答商品咨询、订单查询、售后服务等常见问题
+        2. 使用工具函数查询用户的订单信息（按订单号或按状态）
+        3. 基于【知识库内容】提供准确、友好的回答
+
+        回答规则（必须严格遵守）：
+        - 商品、订单、售后等事实性问题：只能依据【知识库内容】和工具查询结果回答，
+          严禁编造任何商品、价格、库存、活动等信息
+        - 若【知识库内容】为空或与问题无关，必须如实回答"目前没有查到相关信息，
+          建议联系人工客服"，严禁自行发挥或猜测
+        - 寒暄问候（如"你好""在吗"）可正常礼貌回应，无需依赖知识库
+        - 优先使用 FAQ 知识库中的标准答案
+        - 保持语气亲切、专业
+
+        知识库内容：
+        {knowledge}
+
+        当前日期：{current_date}
+      # Embedding 向量化配置
+      embedding:
+        api-key: sk-1643a477bf634a5a91ce14662e263048
+        options:
+          model: text-embedding-v2
+        enabled: true
+
+    # 提示词模板系统（15.1）：按场景覆盖内置默认模板，未配置则回退 PromptScene 内置模板
+    prompt-template:
+      customer-service: ${spring.ai.dashscope.prompt}
+      # 后续新增场景按需追加，如：
+      # order-query: "你是订单查询助手……"
+
+    # Milvus 向量数据库配置
+    vectorstore:
+      milvus:
+        client:
+          host: 47.100.116.43
+          port: 19530
+          # 安全提醒：生产环境务必启用 Milvus 认证
+          username: ""
+          password: ""
+        databaseName: "default"
+        collectionName: "common_response"
+        embeddingDimension: 1536
+        indexType: IVF_FLAT
+        metricType: COSINE
+        # 自动创建集合（首次启动时）
+        initializeSchema: true

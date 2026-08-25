@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>代码审查测试</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --bg: #f1f5f9;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --text-light: #64748b;
+            --border: #e2e8f0;
+            --success: #10b981;
+            --danger: #ef4444;
+        }
+
+        body {
+            font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 960px;
+            background: var(--card-bg);
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 92vh;
+        }
+
+        /* 头部 */
+        .header {
+            background: linear-gradient(90deg, var(--primary), #8b5cf6);
+            color: #fff;
+            padding: 20px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+
+        .header .subtitle {
+            font-size: 12px;
+            opacity: 0.85;
+            margin-top: 4px;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.18);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #94a3b8;
+            transition: background 0.3s;
+        }
+
+        .status-dot.loading {
+            background: #f59e0b;
+            animation: pulse 1.2s infinite;
+        }
+
+        .status-dot.success {
+            background: var(--success);
+        }
+
+        .status-dot.error {
+            background: var(--danger);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        /* 主体内容区 */
+        .main-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px 28px;
+            background: var(--bg);
+        }
+
+        .main-area::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .main-area::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+
+        /* 输入面板 */
+        .input-panel {
+            background: #fff;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .input-panel label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 8px;
+        }
+
+        .language-row {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .language-row select,
+        .language-row input {
+            flex: 1;
+            padding: 10px 14px;
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+            background: #fff;
+        }
+
+        .language-row select:focus,
+        .language-row input:focus {
+            border-color: var(--primary);
+        }
+
+        .code-editor {
+            width: 100%;
+            min-height: 220px;
+            padding: 14px 16px;
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            font-size: 13px;
+            font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+            line-height: 1.6;
+            outline: none;
+            resize: vertical;
+            transition: border-color 0.2s;
+            background: #f8fafc;
+            color: var(--text);
+            tab-size: 4;
+        }
+
+        .code-editor:focus {
+            border-color: var(--primary);
+            background: #fff;
+        }
+
+        .code-editor::placeholder {
+            color: #94a3b8;
+        }
+
+        /* 操作栏 */
+        .action-bar {
+            display: flex;
+            gap: 10px;
+            margin-top: 16px;
+            align-items: center;
+        }
+
+        .btn {
+            padding: 0 24px;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            height: 44px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        #reviewBtn {
+            background: linear-gradient(90deg, var(--primary), #8b5cf6);
+            color: #fff;
+        }
+
+        #reviewBtn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+
+        #reviewBtn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        #clearBtn {
+            background: #f1f5f9;
+            color: var(--text-light);
+        }
+
+        #clearBtn:hover {
+            background: #e2e8f0;
+        }
+
+        .sample-btns {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-left: auto;
+        }
+
+        .sample-btn {
+            font-size: 12px;
+            padding: 5px 12px;
+            border-radius: 14px;
+            border: 1px solid var(--border);
+            background: #f8fafc;
+            color: var(--text-light);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .sample-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: #eef2ff;
+        }
+
+        /* 结果面板 */
+        .result-panel {
+            background: #fff;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            overflow: hidden;
+            display: none;
+        }
+
+        .result-panel.show {
+            display: block;
+            animation: fadeIn 0.4s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .result-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 20px;
+            background: #f8fafc;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .result-header .title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .result-header .info {
+            font-size: 12px;
+            color: var(--text-light);
+        }
+
+        .result-body {
+            padding: 20px;
+            font-size: 14px;
+            line-height: 1.8;
+            color: var(--text);
+            white-space: pre-wrap;
+            word-break: break-word;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .result-body::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .result-body::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+
+        /* 加载动画 */
+        .loading-spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .empty-tip {
+            text-align: center;
+            color: var(--text-light);
+            font-size: 14px;
+            padding: 40px 0;
+        }
+
+        .empty-tip .icon {
+            font-size: 42px;
+            margin-bottom: 12px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <div>
+            <h1>代码审查测试</h1>
+            <div class="subtitle">接口: POST /code-review &nbsp;|&nbsp; 参数: language, code</div>
+        </div>
+        <div class="status-badge">
+            <span class="status-dot" id="statusDot"></span>
+            <span id="statusText">空闲</span>
+        </div>
+    </div>
+
+    <div class="main-area">
+        <!-- 输入面板 -->
+        <div class="input-panel">
+            <label>编程语言</label>
+            <div class="language-row">
+                <select id="languageSelect">
+                    <option value="Java">Java</option>
+                    <option value="Python">Python</option>
+                    <option value="JavaScript">JavaScript</option>
+                    <option value="C++">C++</option>
+                    <option value="C#">C#</option>
+                    <option value="Go">Go</option>
+                    <option value="Rust">Rust</option>
+                    <option value="TypeScript">TypeScript</option>
+                    <option value="SQL">SQL</option>
+                    <option value="other">其他...</option>
+                </select>
+                <input type="text" id="languageCustom" placeholder="输入自定义语言名称（选"其他"时填写）" style="display:none;">
+            </div>
+
+            <label>待审查代码</label>
+            <textarea class="code-editor" id="codeInput" placeholder="在此粘贴或输入需要审查的代码..."></textarea>
+
+            <div class="action-bar">
+                <button class="btn" id="reviewBtn">开始审查</button>
+                <button class="btn" id="clearBtn">清空</button>
+                <div class="sample-btns">
+                    <button class="sample-btn" data-lang="Java" data-code="public class Calculator {
+    public int add(int a, int b) {
+        return a + b;
+    }
+    public int divide(int a, int b) {
+        return a / b;
+    }
+    public static void main(String[] args) {
+        Calculator c = new Calculator();
+        System.out.println(c.divide(10, 0));
+    }
+}">Java 示例</button>
+                    <button class="sample-btn" data-lang="Python" data-code="def fetch_data(url):
+    response = requests.get(url)
+    data = response.json()
+    return data
+
+def process_data(data):
+    result = []
+    for item in data:
+        result.append(item['value'] * 2)
+    return result
+
+if __name__ == '__main__':
+    data = fetch_data('http://api.example.com/data')
+    print(process_data(data))">Python 示例</button>
+                    <button class="sample-btn" data-lang="JavaScript" data-code="function getUserInfo(id) {
+    var user = null;
+    fetch('/api/user/' + id)
+        .then(res => res.json())
+        .then(data => {
+            user = data;
+            console.log('User: ' + user.name);
+        });
+    return user;
+}
+
+var result = getUserInfo(1);
+console.log(result);">JS 示例</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 结果面板 -->
+        <div class="result-panel" id="resultPanel">
+            <div class="result-header">
+                <span class="title" id="resultTitle">审查结果</span>
+                <span class="info" id="resultInfo"></span>
+            </div>
+            <div class="result-body" id="resultBody"></div>
+        </div>
+
+        <!-- 空提示 -->
+        <div class="empty-tip" id="emptyTip">
+            <div class="icon">&#x1F50D;</div>
+            <div>选择语言并输入代码，点击"开始审查"进行代码审查</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const languageSelect = document.getElementById('languageSelect');
+    const languageCustom = document.getElementById('languageCustom');
+    const codeInput = document.getElementById('codeInput');
+    const reviewBtn = document.getElementById('reviewBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const resultPanel = document.getElementById('resultPanel');
+    const resultTitle = document.getElementById('resultTitle');
+    const resultInfo = document.getElementById('resultInfo');
+    const resultBody = document.getElementById('resultBody');
+    const emptyTip = document.getElementById('emptyTip');
+
+    // 切换自定义语言输入框
+    languageSelect.addEventListener('change', () => {
+        languageCustom.style.display = languageSelect.value === 'other' ? 'block' : 'none';
+    });
+
+    // 获取当前选中的语言
+    function getLanguage() {
+        if (languageSelect.value === 'other') {
+            return languageCustom.value.trim() || '未知语言';
+        }
+        return languageSelect.value;
+    }
+
+    // 设置状态
+    function setStatus(state, text) {
+        statusDot.className = 'status-dot' + (state ? ' ' + state : '');
+        statusText.textContent = text;
+    }
+
+    // 开始审查
+    async function startReview() {
+        const language = getLanguage();
+        const code = codeInput.value.trim();
+
+        if (!code) {
+            alert('请输入需要审查的代码！');
+            codeInput.focus();
+            return;
+        }
+
+        // 更新 UI 状态
+        reviewBtn.disabled = true;
+        reviewBtn.innerHTML = '<span class="loading-spinner"></span> 审查中...';
+        setStatus('loading', '请求中...');
+        emptyTip.style.display = 'none';
+        resultPanel.classList.remove('show');
+
+        const startTime = Date.now();
+
+        try {
+            const response = await fetch('/code-review', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ language, code })
+            });
+
+            const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status + ' ' + response.statusText);
+            }
+
+            const result = await response.text();
+
+            // 显示结果
+            resultTitle.textContent = '审查结果 — ' + language;
+            resultInfo.textContent = '耗时 ' + elapsed + 's · ' + result.length + ' 字';
+            resultBody.textContent = result;
+            resultPanel.classList.add('show');
+            setStatus('success', '已完成');
+
+        } catch (err) {
+            resultTitle.textContent = '请求失败';
+            resultInfo.textContent = '';
+            resultBody.textContent = '请求出错: ' + err.message + '\n\n请确认后端服务是否已启动（默认端口 8080）';
+            resultPanel.classList.add('show');
+            setStatus('error', '请求失败');
+        } finally {
+            reviewBtn.disabled = false;
+            reviewBtn.innerHTML = '开始审查';
+        }
+    }
+
+    // 清空
+    clearBtn.addEventListener('click', () => {
+        codeInput.value = '';
+        resultPanel.classList.remove('show');
+        emptyTip.style.display = 'block';
+        setStatus('', '空闲');
+    });
+
+    // 示例代码按钮
+    document.querySelectorAll('.sample-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            languageSelect.value = btn.dataset.lang;
+            languageCustom.style.display = 'none';
+            codeInput.value = btn.dataset.code;
+        });
+    });
+
+    // 点击审查按钮
+    reviewBtn.addEventListener('click', startReview);
+
+    // Ctrl+Enter 快捷提交
+    codeInput.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            if (!reviewBtn.disabled) startReview();
+        }
+    });
+</script>
+</body>
+</html>

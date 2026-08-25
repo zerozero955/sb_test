@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>流式响应测试</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --bg: #f1f5f9;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --text-light: #64748b;
+            --border: #e2e8f0;
+            --success: #10b981;
+            --danger: #ef4444;
+        }
+
+        body {
+            font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 860px;
+            background: var(--card-bg);
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 90vh;
+        }
+
+        /* 头部 */
+        .header {
+            background: linear-gradient(90deg, var(--primary), #8b5cf6);
+            color: #fff;
+            padding: 20px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+
+        .header .subtitle {
+            font-size: 12px;
+            opacity: 0.85;
+            margin-top: 4px;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.18);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #94a3b8;
+            transition: background 0.3s;
+        }
+
+        .status-dot.streaming {
+            background: var(--success);
+            animation: pulse 1.2s infinite;
+        }
+
+        .status-dot.error {
+            background: var(--danger);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        /* 消息区 */
+        .chat-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px 28px;
+            background: var(--bg);
+        }
+
+        .chat-area::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .chat-area::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+
+        .message {
+            display: flex;
+            margin-bottom: 18px;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            justify-content: flex-end;
+        }
+
+        .bubble {
+            max-width: 75%;
+            padding: 12px 16px;
+            border-radius: 14px;
+            font-size: 14px;
+            line-height: 1.7;
+            word-break: break-word;
+            white-space: pre-wrap;
+        }
+
+        .message.user .bubble {
+            background: var(--primary);
+            color: #fff;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.ai .bubble {
+            background: #fff;
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-bottom-left-radius: 4px;
+        }
+
+        .meta {
+            font-size: 11px;
+            color: var(--text-light);
+            margin: 4px 4px 0;
+        }
+
+        .message.user .meta {
+            text-align: right;
+        }
+
+        /* 打字机光标 */
+        .cursor {
+            display: inline-block;
+            width: 8px;
+            height: 16px;
+            background: var(--primary);
+            vertical-align: text-bottom;
+            margin-left: 2px;
+            animation: blink 0.8s infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        .empty-tip {
+            text-align: center;
+            color: var(--text-light);
+            font-size: 14px;
+            margin-top: 80px;
+        }
+
+        .empty-tip .icon {
+            font-size: 42px;
+            margin-bottom: 12px;
+        }
+
+        /* 输入区 */
+        .input-area {
+            padding: 18px 28px;
+            background: var(--card-bg);
+            border-top: 1px solid var(--border);
+        }
+
+        .quick-questions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .quick-btn {
+            font-size: 12px;
+            padding: 5px 12px;
+            border-radius: 14px;
+            border: 1px solid var(--border);
+            background: #f8fafc;
+            color: var(--text-light);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .quick-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: #eef2ff;
+        }
+
+        .input-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        #messageInput {
+            flex: 1;
+            padding: 12px 16px;
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+            font-family: inherit;
+            resize: none;
+            height: 48px;
+        }
+
+        #messageInput:focus {
+            border-color: var(--primary);
+        }
+
+        .btn {
+            padding: 0 24px;
+            border: none;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            height: 48px;
+        }
+
+        #sendBtn {
+            background: linear-gradient(90deg, var(--primary), #8b5cf6);
+            color: #fff;
+        }
+
+        #sendBtn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+
+        #sendBtn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        #stopBtn {
+            background: #fee2e2;
+            color: var(--danger);
+            display: none;
+        }
+
+        #stopBtn:hover {
+            background: #fecaca;
+        }
+
+        #clearBtn {
+            background: #f1f5f9;
+            color: var(--text-light);
+        }
+
+        #clearBtn:hover {
+            background: #e2e8f0;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <div>
+            <h1>SSE 流式响应测试</h1>
+            <div class="subtitle">接口: GET /chat/stream?message=...</div>
+        </div>
+        <div class="status-badge">
+            <span class="status-dot" id="statusDot"></span>
+            <span id="statusText">空闲</span>
+        </div>
+    </div>
+
+    <div class="chat-area" id="chatArea">
+        <div class="empty-tip" id="emptyTip">
+            <div class="icon">&#x1F4AC;</div>
+            <div>输入问题，体验大模型流式输出效果</div>
+        </div>
+    </div>
+
+    <div class="input-area">
+        <div class="quick-questions">
+            <button class="quick-btn" data-q="你好，请介绍一下你自己">打个招呼</button>
+            <button class="quick-btn" data-q="用三句话解释什么是流式响应">解释流式响应</button>
+            <button class="quick-btn" data-q="写一首关于春天的短诗">写一首短诗</button>
+            <button class="quick-btn" data-q="给我推荐三本Java学习书籍并说明理由">推荐书籍</button>
+        </div>
+        <div class="input-row">
+            <textarea id="messageInput" placeholder="输入你的问题，Enter 发送，Shift+Enter 换行..." rows="1"></textarea>
+            <button class="btn" id="sendBtn">发送</button>
+            <button class="btn" id="stopBtn">停止</button>
+            <button class="btn" id="clearBtn">清空</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const chatArea = document.getElementById('chatArea');
+    const emptyTip = document.getElementById('emptyTip');
+    const messageInput = document.getElementById('messageInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+
+    let eventSource = null; // 当前的 SSE 连接
+
+    function setStatus(state, text) {
+        statusDot.className = 'status-dot' + (state ? ' ' + state : '');
+        statusText.textContent = text;
+    }
+
+    function createMessage(role, text) {
+        emptyTip.style.display = 'none';
+        const wrapper = document.createElement('div');
+        const msg = document.createElement('div');
+        msg.className = 'message ' + role;
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        bubble.textContent = text;
+        msg.appendChild(bubble);
+        wrapper.appendChild(msg);
+        chatArea.appendChild(wrapper);
+        return { wrapper, msg, bubble };
+    }
+
+    function scrollToBottom() {
+        chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    function sendStream() {
+        const message = messageInput.value.trim();
+        if (!message) return;
+
+        messageInput.value = '';
+        createMessage('user', message);
+
+        // 创建 AI 气泡与打字机光标
+        const ai = createMessage('ai', '');
+        const cursor = document.createElement('span');
+        cursor.className = 'cursor';
+        ai.bubble.appendChild(cursor);
+
+        sendBtn.disabled = true;
+        stopBtn.style.display = 'inline-block';
+        setStatus('streaming', '接收中...');
+
+        const startTime = Date.now();
+        let chunkCount = 0;
+        let fullText = '';
+
+        // 建立 SSE 连接，后端接口为 GET /chat/stream?message=xxx
+        eventSource = new EventSource('/chat/stream?message=' + encodeURIComponent(message));
+
+        eventSource.onmessage = (event) => {
+            chunkCount++;
+            fullText += event.data;
+            // 更新气泡内容，光标保持在末尾
+            ai.bubble.textContent = fullText;
+            ai.bubble.appendChild(cursor);
+            scrollToBottom();
+        };
+
+        eventSource.onerror = () => {
+            // SSE 流结束（后端 Flux 完成时浏览器也会触发 error 事件）
+            finishStream();
+        };
+
+        function finishStream() {
+            if (eventSource) {
+                eventSource.close();
+                eventSource = null;
+            }
+            cursor.remove();
+            const seconds = ((Date.now() - startTime) / 1000).toFixed(1);
+            const meta = document.createElement('div');
+            meta.className = 'meta';
+            if (fullText) {
+                meta.textContent = `共 ${chunkCount} 个片段 · ${fullText.length} 字 · 耗时 ${seconds}s`;
+                setStatus('', '已完成');
+            } else {
+                ai.bubble.textContent = '（未收到响应内容，请检查后端服务是否启动）';
+                setStatus('error', '无响应');
+            }
+            ai.wrapper.appendChild(meta);
+            sendBtn.disabled = false;
+            stopBtn.style.display = 'none';
+            scrollToBottom();
+        }
+
+        // 保存 finish 方法供停止按钮调用
+        ai.finish = finishStream;
+        window._currentFinish = finishStream;
+    }
+
+    // 手动停止接收
+    stopBtn.addEventListener('click', () => {
+        if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+            setStatus('', '已停止');
+            sendBtn.disabled = false;
+            stopBtn.style.display = 'none';
+            // 移除残留光标
+            document.querySelectorAll('.cursor').forEach(c => c.remove());
+        }
+    });
+
+    // 清空对话
+    clearBtn.addEventListener('click', () => {
+        if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+        }
+        chatArea.querySelectorAll('.message').forEach(el => {
+            // message 外层包了一个 wrapper div，连同 meta 一起移除
+            el.parentElement.remove();
+        });
+        sendBtn.disabled = false;
+        stopBtn.style.display = 'none';
+        emptyTip.style.display = 'block';
+        setStatus('', '空闲');
+    });
+
+    // 快捷问题
+    document.querySelectorAll('.quick-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            messageInput.value = btn.dataset.q;
+            sendStream();
+        });
+    });
+
+    // Enter 发送，Shift+Enter 换行
+    messageInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            if (!sendBtn.disabled) sendStream();
+        }
+    });
+
+    sendBtn.addEventListener('click', sendStream);
+</script>
+</body>
+</html>
