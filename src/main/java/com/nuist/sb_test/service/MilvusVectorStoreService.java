@@ -72,7 +72,8 @@ public class MilvusVectorStoreService {
                     ((Number) doc.getMetadata().getOrDefault("distance", 0.0)).floatValue());
             searchResult.setContent(doc.getText());
             searchResult.setDocumentId((String) doc.getMetadata().getOrDefault("document_id", ""));
-            searchResult.setChunkIndex((Integer) doc.getMetadata().getOrDefault("chunk_index", -1));
+            searchResult.setChunkIndex(
+                    ((Number) doc.getMetadata().getOrDefault("chunk_index", -1)).intValue());
             results.add(searchResult);
         }
         return results;
