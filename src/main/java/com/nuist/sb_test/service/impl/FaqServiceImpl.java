@@ -78,6 +78,7 @@ public class FaqServiceImpl implements IFaqService {
     private void deleteFaqVector(String faqId) {
         vectorStore.delete(List.of(faqId));
     }
+    //
 
     // 删除Milvus集合中所有的FAQ向量(metadata中必须包含faq_id的记录)
     private void cleanupAllFaqVectors() {
@@ -93,33 +94,94 @@ public class FaqServiceImpl implements IFaqService {
         }
     }
 
+    // 负责捕获异常并记录日志 不阻断主线程
+    private void syncMysqlToMilvusWithlog(Runnable action, String desc) {
+        try {
+            action.run();
+        } catch (Exception e) {
+            // 失败这里不做其他处理 只做警告
+            log.error("{}失败：{},可稍后调用 /syncToMilvus 进行全量恢复",desc,e.getMessage());
+        }
+
+    }
+
     @Override
     public void delete(String faqId) {
-
+        // 判断faqId是否为空 为空则抛出异常
+        if (!StringUtils.hasText(faqId)){
+            throw new RuntimeException("faqId不能为空");
+        }
+        // 1.从Mysql删除
+        int rows = faqMapper.deleteById(faqId);
+        if (rows == 0){
+            // 返回行数为0 说明删除的记录不存在 则抛出异常
+            throw new RuntimeException("删除的记录不存在");
+        }
+        // 2.从Milvus中删除向量
+        syncMysqlToMilvusWithlog(() -> deleteFaqVector(faqId), "删除FAQ向量同步");
     }
 
+    // mysql和milvus同步更新
     @Override
     public void updateFaq(Faq faq) {
-
+        if (!StringUtils.hasText(faq.getId())){
+            throw new RuntimeException("faqId不能为空");
+        }
+        // 1 先检查对应id的faq数据在数据库中是否存在
+        // 在进行业务操作的时候,更新之前必须先查询,确保更新的数据存在
+        Faq existing = faqMapper.selectById(faq.getId());
+        if (existing == null){
+            throw new RuntimeException("更新的记录不存在");
+        }
+        // 2.更新mysql
+        faqMapper.updateById(faq);
+        // 3.同步到Milvus 同步的时候 milvus中不支持修改向量
+        syncMysqlToMilvusWithlog(() -> {
+            deleteFaqVector(faq.getId()); // 先删除旧向量
+            insertFaqToMilvus(faq); // 再添加新向量 用先删后增的方式实现修改向量
+        }, "更新 FAQ向量同步");
+        log.info("更新 FAQ: id={},question={}",faq.getId(),faq.getQuestion());
     }
 
+// limit 0,5 // 假设 五行一页 查询第三页  page=3// limit 10,5
     @Override
     public List<Faq> getFaqByPage(int page, int size, Integer categoryId, String keyword) {
-        return List.of();
+        // 根据方法接受参数中的page页码 计算出limit的起始offset值
+        int offset = (page - 1) * size;
+        return faqMapper.selectByPage(offset,size,categoryId,keyword);
     }
 
     @Override
     public int countFaq(Integer categoryId, String keyword) {
-        return 0;
+        return faqMapper.count(categoryId, keyword);
     }
 
     @Override
     public Faq getFaqById(String faqId) {
-        return null;
+        if (!StringUtils.hasText(faqId)){
+            throw new RuntimeException("faqId不能为空");
+        }
+        return faqMapper.selectById(faqId);
     }
 
     @Override
     public void syncMysqlToVector() {
-
+        // 1 为了保证数据的绝对同步 先清除Mivlus中的原有向量数据
+        cleanupAllFaqVectors();
+        // 2.进行数据重建 但是需要考虑数据量大小 分批重建
+        int pageSize = 100;
+        int total = faqMapper.count(null,null);
+        // 计算总页数  53 10 6    // 53 + 10 -1 / 10 = 6
+        int totalPages = (total + pageSize -1)/pageSize;
+        log.info("开始全量同步FAQ到Milvus,一共{}条数据,分{}批",total,totalPages);
+        for (int page = 1;page<=totalPages;page++){
+            int offset = (page - 1) * pageSize;
+            List<Faq> faqs = faqMapper.selectByPage(offset,pageSize,null,null);
+            for (Faq faq:faqs){
+                insertFaqToMilvus(faq);
+            }
+            log.info("同步进度:{}/{} 页",page,totalPages);
+        }
+        log.info("FAQ数据同步完成");
     }
 }
