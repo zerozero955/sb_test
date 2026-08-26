@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多轮会话记忆测试</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --bg: #f1f5f9;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --text-light: #64748b;
+            --border: #e2e8f0;
+            --success: #10b981;
+            --danger: #ef4444;
+        }
+
+        body {
+            font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 860px;
+            background: var(--card-bg);
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 90vh;
+        }
+
+        /* 头部 */
+        .header {
+            background: linear-gradient(90deg, var(--primary), #8b5cf6);
+            color: #fff;
+            padding: 20px 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .header h1 {
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+
+        .header .subtitle {
+            font-size: 12px;
+            opacity: 0.85;
+            margin-top: 4px;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 255, 255, 0.18);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #94a3b8;
+            transition: background 0.3s;
+        }
+
+        .status-dot.streaming {
+            background: var(--success);
+            animation: pulse 1.2s infinite;
+        }
+
+        .status-dot.error {
+            background: var(--danger);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        /* 会话控制区 */
+        .session-area {
+            padding: 14px 28px;
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .session-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .session-label {
+            font-size: 13px;
+            color: var(--text-light);
+            white-space: nowrap;
+        }
+
+        #sessionInput {
+            flex: 1;
+            padding: 9px 14px;
+            border: 2px solid var(--border);
+            border-radius: 10px;
+            font-size: 13px;
+            outline: none;
+            transition: border-color 0.2s;
+            font-family: inherit;
+        }
+
+        #sessionInput:focus {
+            border-color: var(--primary);
+        }
+
+        .session-btn {
+            padding: 0 16px;
+            height: 40px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            font-size: 13px;
+            background: #f8fafc;
+            color: var(--text-light);
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .session-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: #eef2ff;
+        }
+
+        .session-tip {
+            margin-top: 8px;
+            font-size: 12px;
+            color: var(--text-light);
+        }
+
+        .session-tip b {
+            color: var(--primary);
+        }
+
+        /* 消息区 */
+        .chat-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px 28px;
+            background: var(--bg);
+        }
+
+        .chat-area::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .chat-area::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+
+        .message {
+            display: flex;
+            margin-bottom: 18px;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            justify-content: flex-end;
+        }
+
+        .bubble {
+            max-width: 75%;
+            padding: 12px 16px;
+            border-radius: 14px;
+            font-size: 14px;
+            line-height: 1.7;
+            word-break: break-word;
+            white-space: pre-wrap;
+        }
+
+        .message.user .bubble {
+            background: var(--primary);
+            color: #fff;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.ai .bubble {
+            background: #fff;
+            color: var(--text);
+            border: 1px solid var(--border);
+            border-bottom-left-radius: 4px;
+        }
+
+        .meta {
+            font-size: 11px;
+            color: var(--text-light);
+            margin: 4px 4px 0;
+        }
+
+        .message.user .meta {
+            text-align: right;
+        }
+
+        /* 加载动画 */
+        .loading-dots span {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--primary);
+            margin-right: 4px;
+            animation: bounce 1.2s infinite;
+        }
+
+        .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); opacity: 0.4; }
+            50% { transform: translateY(-5px); opacity: 1; }
+        }
+
+        .empty-tip {
+            text-align: center;
+            color: var(--text-light);
+            font-size: 14px;
+            margin-top: 80px;
+        }
+
+        .empty-tip .icon {
+            font-size: 42px;
+            margin-bottom: 12px;
+        }
+
+        /* 输入区 */
+        .input-area {
+            padding: 18px 28px;
+            background: var(--card-bg);
+            border-top: 1px solid var(--border);
+        }
+
+        .quick-questions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .quick-btn {
+            font-size: 12px;
+            padding: 5px 12px;
+            border-radius: 14px;
+            border: 1px solid var(--border);
+            background: #f8fafc;
+            color: var(--text-light);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .quick-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: #eef2ff;
+        }
+
+        .input-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        #messageInput {
+            flex: 1;
+            padding: 12px 16px;
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.2s;
+            font-family: inherit;
+            resize: none;
+            height: 48px;
+        }
+
+        #messageInput:focus {
+            border-color: var(--primary);
+        }
+
+        .btn {
+            padding: 0 24px;
+            border: none;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            height: 48px;
+        }
+
+        #sendBtn {
+            background: linear-gradient(90deg, var(--primary), #8b5cf6);
+            color: #fff;
+        }
+
+        #sendBtn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+
+        #sendBtn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <div>
+            <h1>多轮会话记忆测试</h1>
+            <div class="subtitle">接口: GET /ai/memory/chat?sessionid=...&message=...</div>
+        </div>
+        <div class="status-badge">
+            <span class="status-dot" id="statusDot"></span>
+            <span id="statusText">空闲</span>
+        </div>
+    </div>
+
+    <!-- 会话控制区 -->
+    <div class="session-area">
+        <div class="session-row">
+            <span class="session-label">会话ID</span>
+            <input type="text" id="sessionInput" placeholder="输入 sessionid，或点击右侧按钮生成新会话" spellcheck="false">
+            <button class="session-btn" id="newSessionBtn" title="生成一个新的随机 sessionid">新会话</button>
+            <button class="session-btn" id="applySessionBtn" title="手动输入 sessionid 后点击应用">应用</button>
+        </div>
+        <div class="session-tip">
+            提示：同一个 <b>sessionid</b> 下 AI 拥有完整历史记忆；点击「新会话」可生成新的 sessionid 验证会话隔离。
+        </div>
+    </div>
+
+    <!-- 聊天区 -->
+    <div class="chat-area" id="chatArea">
+        <div class="empty-tip" id="emptyTip">
+            <div class="icon">&#x1F9E0;</div>
+            <div>先告诉 AI 一些信息，再用新问题验证它是否记得</div>
+        </div>
+    </div>
+
+    <!-- 输入区 -->
+    <div class="input-area">
+        <div class="quick-questions">
+            <button class="quick-btn" data-q="你好，我叫小明，请记住我的名字">1. 自我介绍</button>
+            <button class="quick-btn" data-q="我叫什么名字？">2. 验证记忆</button>
+            <button class="quick-btn" data-q="我最喜欢的编程语言是 Java">3. 补充信息</button>
+            <button class="quick-btn" data-q="我最喜欢的编程语言是什么？">4. 再次验证</button>
+        </div>
+        <div class="input-row">
+            <textarea id="messageInput" placeholder="输入你的问题，Enter 发送，Shift+Enter 换行..." rows="1"></textarea>
+            <button class="btn" id="sendBtn">发送</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const chatArea = document.getElementById('chatArea');
+    const emptyTip = document.getElementById('emptyTip');
+    const messageInput = document.getElementById('messageInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const sessionInput = document.getElementById('sessionInput');
+    const newSessionBtn = document.getElementById('newSessionBtn');
+    const applySessionBtn = document.getElementById('applySessionBtn');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+
+    let currentSessionId = null; // 当前生效的 sessionid
+
+    function setStatus(state, text) {
+        statusDot.className = 'status-dot' + (state ? ' ' + state : '');
+        statusText.textContent = text;
+    }
+
+    // 生成随机 sessionid
+    function genSessionId() {
+        return 'session-' + Math.random().toString(36).slice(2, 8);
+    }
+
+    function createMessage(role, text) {
+        emptyTip.style.display = 'none';
+        const wrapper = document.createElement('div');
+        const msg = document.createElement('div');
+        msg.className = 'message ' + role;
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        bubble.textContent = text;
+        msg.appendChild(bubble);
+        wrapper.appendChild(msg);
+        chatArea.appendChild(wrapper);
+        return { wrapper, msg, bubble };
+    }
+
+    function scrollToBottom() {
+        chatArea.scrollTop = chatArea.scrollHeight;
+    }
+
+    // 清空当前聊天区
+    function clearChat() {
+        chatArea.querySelectorAll('.message').forEach(el => {
+            el.parentElement.remove();
+        });
+        emptyTip.style.display = 'block';
+        setStatus('', '空闲');
+    }
+
+    /* ---------- 会话切换 ---------- */
+
+    // 初始化：默认生成一个随机 sessionid
+    currentSessionId = genSessionId();
+    sessionInput.value = currentSessionId;
+
+    // 新会话：生成新 sessionid 并清空页面记录
+    newSessionBtn.addEventListener('click', () => {
+        currentSessionId = genSessionId();
+        sessionInput.value = currentSessionId;
+        clearChat();
+    });
+
+    // 应用：手动输入的 sessionid 生效（可切换到已有会话，验证历史记忆）
+    applySessionBtn.addEventListener('click', () => {
+        const val = sessionInput.value.trim();
+        if (!val) {
+            sessionInput.value = currentSessionId;
+            return;
+        }
+        currentSessionId = val;
+        clearChat();
+    });
+
+    sessionInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            applySessionBtn.click();
+        }
+    });
+
+    /* ---------- 多轮对话 ---------- */
+    function sendChat() {
+        const message = messageInput.value.trim();
+        if (!message) return;
+        if (sendBtn.disabled) return;
+
+        messageInput.value = '';
+        createMessage('user', message);
+
+        // 创建 AI 气泡与加载动画
+        const ai = createMessage('ai', '');
+        const loading = document.createElement('div');
+        loading.className = 'loading-dots';
+        loading.innerHTML = '<span></span><span></span><span></span>';
+        ai.bubble.appendChild(loading);
+
+        sendBtn.disabled = true;
+        setStatus('streaming', '思考中...');
+
+        const startTime = Date.now();
+        const sessionAtSend = currentSessionId;
+
+        // 记忆对话接口: GET /ai/memory/chat?sessionid=xxx&message=xxx
+        fetch('/ai/memory/chat?sessionid=' + encodeURIComponent(currentSessionId) + '&message=' + encodeURIComponent(message))
+            .then(res => {
+                if (!res.ok) {
+                    throw new Error('HTTP ' + res.status);
+                }
+                return res.text();
+            })
+            .then(text => {
+                loading.remove();
+                ai.bubble.textContent = text || '（未收到响应内容，请检查后端服务是否启动）';
+                if (!text) {
+                    setStatus('error', '无响应');
+                } else {
+                    setStatus('', '已完成');
+                }
+                const seconds = ((Date.now() - startTime) / 1000).toFixed(1);
+                const meta = document.createElement('div');
+                meta.className = 'meta';
+                meta.textContent = `session=${sessionAtSend} · ${text.length} 字 · 耗时 ${seconds}s`;
+                ai.wrapper.appendChild(meta);
+            })
+            .catch(err => {
+                loading.remove();
+                ai.bubble.textContent = '请求失败: ' + err.message;
+                setStatus('error', '失败');
+                const meta = document.createElement('div');
+                meta.className = 'meta';
+                meta.textContent = '请检查后端服务是否启动';
+                ai.wrapper.appendChild(meta);
+            })
+            .finally(() => {
+                sendBtn.disabled = false;
+                scrollToBottom();
+            });
+    }
+
+    // 快捷问题
+    document.querySelectorAll('.quick-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            messageInput.value = btn.dataset.q;
+            sendChat();
+        });
+    });
+
+    // Enter 发送，Shift+Enter 换行
+    messageInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendChat();
+        }
+    });
+
+    sendBtn.addEventListener('click', sendChat);
+</script>
+</body>
+</html>

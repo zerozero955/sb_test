@@ -11,7 +11,7 @@ spring:
   # 数据源配置（Druid 连接池）
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://127.0.0.1:3306/ai-agent?characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://47.100.116.43:8000/ai-agent?characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:Nuist@123}
     # druid-spring-boot-starter 自动配置（前缀必须为 spring.datasource.druid）
@@ -35,7 +35,7 @@ spring:
 
   # MyBatis 配置（纯 MyBatis，非 MyBatis-Plus）
   mybatis:
-    type-aliases-package: com.airi.ai.agent.pojo
+    type-aliases-package: com.nuist.sb_test.entity
     configuration:
       # SQL 日志输出（开发环境开启，生产环境关闭）
       log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
