@@ -27,5 +27,5 @@ public class Faq implements Serializable {
     private String question;
     private String answer;
     private Integer status;
-    private Integer userCount;
+    private Integer useCount;
 }
