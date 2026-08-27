@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能企业知识助手 · 测试控制台</title>
+    <link rel="stylesheet" href="css/faq-test.css">
+</head>
+<body>
+    <!-- ========== 顶部导航 ========== -->
+    <header class="navbar">
+        <div class="container">
+            <div class="logo">智能企业知识助手 · 测试控制台</div>
+            <nav class="nav-links">
+                <a href="index.html">← 返回艾瑞智能商城</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="container">
+        <!-- 页面说明 -->
+        <div class="page-desc">
+            <p>本页面用于对第十二章「智能企业知识助手」的 FAQ 知识库管理与 AI 问答能力进行功能测试：
+               支持 FAQ 分页查询、新增、编辑、删除、MySQL ↔ Milvus 全量同步，以及 AI 对话（RAG 检索增强回答）。</p>
+        </div>
+
+        <div class="test-grid">
+            <!-- ========== 左栏：AI 对话测试 ========== -->
+            <section class="panel chat-panel">
+                <h2>① AI 对话测试</h2>
+                <div class="chat-body" id="chat-body"></div>
+                <div class="chat-footer">
+                    <input type="text" id="message-input" placeholder="输入问题，例如：如何查看订单状态？">
+                    <button id="send-button">发送</button>
+                </div>
+                <div class="chat-tips">
+                    <p>测试建议：</p>
+                    <ul>
+                        <li>输入知识库已有问题（如「商品什么时候发货」）验证 RAG 命中</li>
+                        <li>输入知识库没有的问题（如「你们有皮鞋吗」）验证防幻觉兜底回答</li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- ========== 右栏：FAQ 知识库管理 ========== -->
+            <section class="panel manage-panel">
+                <h2>② FAQ 知识库管理</h2>
+
+                <!-- 搜索/过滤工具条 -->
+                <div class="toolbar">
+                    <select id="category-filter">
+                        <option value="">全部分类</option>
+                        <option value="1">1-订单</option>
+                        <option value="2">2-支付</option>
+                        <option value="3">3-商品</option>
+                        <option value="4">4-账户</option>
+                        <option value="5">5-其他</option>
+                    </select>
+                    <input type="text" id="keyword-input" placeholder="搜索问题/答案关键词...">
+                    <button class="btn btn-primary" id="search-button">查询</button>
+                    <button class="btn btn-warning" id="sync-button">全量同步 MySQL → Milvus</button>
+                </div>
+
+                <!-- 新增/编辑表单 -->
+                <div class="form-card">
+                    <h3 id="form-title">新增 FAQ</h3>
+                    <input type="hidden" id="faq-id">
+                    <div class="form-row">
+                        <label>问题</label>
+                        <input type="text" id="faq-question" placeholder="请输入问题内容">
+                    </div>
+                    <div class="form-row">
+                        <label>答案</label>
+                        <textarea id="faq-answer" rows="3" placeholder="请输入标准答案"></textarea>
+                    </div>
+                    <div class="form-row form-row-inline">
+                        <div class="field">
+                            <label>分类</label>
+                            <select id="faq-category">
+                                <option value="1">1-订单</option>
+                                <option value="2">2-支付</option>
+                                <option value="3" selected>3-商品</option>
+                                <option value="4">4-账户</option>
+                                <option value="5">5-其他</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label>状态</label>
+                            <select id="faq-status">
+                                <option value="1" selected>1-启用</option>
+                                <option value="0">0-禁用</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button class="btn btn-primary" id="save-button">保存</button>
+                        <button class="btn btn-default" id="reset-button" style="display:none;">取消编辑</button>
+                    </div>
+                </div>
+
+                <!-- FAQ 数据表格 -->
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>分类</th>
+                                <th>问题</th>
+                                <th>答案</th>
+                                <th>状态</th>
+                                <th>命中</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="faq-table-body"></tbody>
+                    </table>
+                    <div class="table-empty" id="table-empty" style="display:none;">暂无数据，请点击「查询」加载</div>
+                </div>
+
+                <!-- 分页工具条 -->
+                <div class="pagination">
+                    <button class="btn btn-default" id="prev-button">上一页</button>
+                    <span id="page-info">第 1 / 1 页（共 0 条）</span>
+                    <button class="btn btn-default" id="next-button">下一页</button>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script src="js/faq-test.js"></script>
+</body>
+</html>

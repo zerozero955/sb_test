@@ -7,13 +7,20 @@ import com.nuist.sb_test.service.IAiAgentService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
+
+@Service
 public class AiAgentService implements IAiAgentService {
     private static final Logger log = LoggerFactory.getLogger(AiAgentService.class);
     private final ChatClient chatClient;
@@ -62,10 +69,83 @@ public class AiAgentService implements IAiAgentService {
         return faq;
     }
 
+    /** 通过LLM生成回答
+     *  将milvus中检索到的FAQ知识注入到系统提示词中
+     *  并要求LLM 只能基于注入内容进行回答 从源头避免幻觉问题
+     * @param question 用户问题
+     * @return LLM生成的回答
+     */
+    private String generateAiResponse(String question){
+        // 检索知识库上下文并注入Prompt
+        String knowledge = buildKnowledgeContext(question);
+        // 渲染Prompt模板 里面会传入两个参数：question和knowledge
+        PromptTemplate promptTemplate = new PromptTemplate(prompt);
+        String resolvedPrompt = promptTemplate.render(
+                Map.of(
+                        "current_date", LocalDate.now(),
+                        "knowledge", knowledge
+                )
+        );
+        // 调用LLM 会话记忆之前已经在 AppConfig中配置使用 如果重复添加
+        // 会导致每条消息都会被添加两次 浪费token且记忆失真
+        return chatClient
+                .prompt()
+                .system(resolvedPrompt)
+                .user(question)
+                .call()
+                .content();
+    }
+
+    /** 从Milvus检索与问题相关的FAQ知识库内容 并拼接为LLM所需要的上下文
+     * @param question 用户问题
+     * @return 知识库上下文文本
+     */
+    private String buildKnowledgeContext(String question){
+        // 为了让LLM有机会基于相关FAQ进行作答 这里设置了更宽松的topK和相似度阈值
+        SearchRequest searchRequest = SearchRequest.builder()
+                .query(question)
+                .topK(3)
+                .similarityThreshold(0.5D)
+                .build();
+        List<Document> documents = vectorStore.similaritySearch(searchRequest);
+        if (documents.isEmpty()){
+            return "(无)";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Document doc:documents){
+            // 借助文档id 反查mysql获取完整的FAQ信息
+            Faq faq = faqMapper.selectById(doc.getId().toString());
+            if (faq!=null && StringUtils.hasText(faq.getQuestion())&& StringUtils.hasText(faq.getAnswer())){
+                sb.append("Q:").append(faq.getQuestion()).append("\nA:").append(faq.getAnswer()).append("\n\n");
+            }
+        }
+        //  如果没有可用上下文的时候返回无 由System Prompt引导LLM如实购置
+        return sb.length() == 0 ?"(无)":sb.toString().trim();
+    }
 
 
+    /** AI聊天主业务方法 三级处理
+     * 第一级 敏感词监测
+     * 第二级 FAQ 精确语义检索
+     * 第三级 宽松检索(降低相似度阈值)
+     * @param question
+     * @return
+     */
     @Override
     public String chat(String question) {
-        return "";
+        // 第一层 敏感词监测
+        boolean hasSensitive = sensitiveWordBs.contains(question);
+        if (hasSensitive){
+            log.warn("用户问题包含敏感词：{},问题被拦截", question);
+            return "您的问题包含不当内容,AI客服暂时无法回答,请你换一种方式回答";
+        }
+        // 第二层 FAQ语义检索精准命中了
+        Faq matcedFaq = searchFAQByVector(question);
+        if (matcedFaq!=null){
+            log.info("FAQ 匹配成功:id={},question={}", matcedFaq.getId(), matcedFaq.getQuestion());
+            return matcedFaq.getAnswer();
+        }
+        // 第三层 如果faq信息为空 意味着rag检索没有命中 降低阈值 提高topk 重新检索
+        return generateAiResponse(question);
     }
 }

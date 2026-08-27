@@ -8,12 +8,15 @@ logging:
     file: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %X{traceId:-} %logger{40} - %msg%n"
 
 spring:
-  # 数据源配置（Druid 连接池）
+  # 数据源配置（本地 MySQL，连接失败时快速返回避免启动长时间卡顿）
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://47.100.116.43:8000/ai-agent?characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://127.0.0.1:3306/ai-agent?characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:Nuist@123}
+    hikari:
+      # 获取连接超时时间 默认30秒过长 数据库不可达时会导致启动长时间卡顿
+      connection-timeout: 5000
     # druid-spring-boot-starter 自动配置（前缀必须为 spring.datasource.druid）
     druid:
       # 连接池基础参数
