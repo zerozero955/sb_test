@@ -25,7 +25,7 @@ public interface FaqMapper {
      * @return 受影响行数 一般为1 表示更新成功
      */
     @Update("""
-                update t_faq set category_id=#{category_id},question=#{question},
+                update t_faq set category_id=#{categoryId},question=#{question},
                                  answer=#{answer},status=#{status}
                              where id = #{id}
             """)
@@ -69,7 +69,7 @@ public interface FaqMapper {
             <script>
             select id,category_id,question,answer,status,use_count from t_faq
             <where>
-                 <if test='categoryId!=null'> and categoryId = #{categoryId}</if>
+                 <if test='categoryId!=null'> and category_id = #{categoryId}</if>
                  <if test='keyword!=null and keyword!=""'>and question like concat('%',#{keyword},'%') </if>
             </where>
                   order by use_count desc limit #{offset},#{limit}
@@ -91,7 +91,7 @@ public interface FaqMapper {
             <script>
             select count(*) from t_faq
             <where>
-                 <if test='categoryId!=null'> and categoryId = #{categoryId}</if>
+                 <if test='categoryId!=null'> and category_id = #{categoryId}</if>
                  <if test='keyword!=null and keyword!=""'>and question like concat('%',#{keyword},'%') </if>
             </where>
             </script>

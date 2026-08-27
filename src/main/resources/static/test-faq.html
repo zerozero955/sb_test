@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FAQ 知识库接口测试台</title>
+<style>
+  :root {
+    --bg-1: #0b1020;
+    --bg-2: #141a33;
+    --card: rgba(255, 255, 255, 0.055);
+    --card-border: rgba(255, 255, 255, 0.09);
+    --text-1: #eef2ff;
+    --text-2: #a5b0cf;
+    --text-3: #6b7699;
+    --accent: #6366f1;
+    --accent-2: #22d3ee;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --radius: 16px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    color: var(--text-1);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ===== 3D 旋转星空背景 ===== */
+  #space {
+    position: fixed; inset: 0; z-index: 0;
+    perspective: 1200px;
+    overflow: hidden;
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(99, 102, 241, 0.22), transparent 60%),
+      radial-gradient(700px 420px at -10% 110%, rgba(34, 211, 238, 0.13), transparent 60%),
+      linear-gradient(160deg, var(--bg-1), var(--bg-2) 55%, var(--bg-1));
+  }
+  .star-layer {
+    position: absolute; inset: -50%;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .layer-1 { animation: spinA 160s linear infinite; }
+  .layer-2 { animation: spinB 110s linear infinite; }
+  .layer-3 { animation: spinA 78s linear infinite; }
+  .layer-4 { animation: spinB 52s linear infinite; }
+  @keyframes spinA {
+    from { transform: rotateX(64deg) rotateZ(0deg); }
+    to   { transform: rotateX(64deg) rotateZ(360deg); }
+  }
+  @keyframes spinB {
+    from { transform: rotateX(64deg) rotateZ(360deg); }
+    to   { transform: rotateX(64deg) rotateZ(0deg); }
+  }
+  .star {
+    position: absolute; border-radius: 50%;
+    animation: twinkle var(--tw, 3s) ease-in-out infinite alternate;
+  }
+  @keyframes twinkle {
+    from { opacity: 0.25; }
+    to   { opacity: 1; }
+  }
+  .nebula {
+    position: absolute; width: 62vmax; height: 62vmax; border-radius: 50%;
+    filter: blur(70px); mix-blend-mode: screen; pointer-events: none;
+  }
+  .nebula-1 {
+    top: -22vmax; left: -16vmax;
+    background: radial-gradient(circle, rgba(99, 102, 241, 0.4), transparent 62%);
+    animation: drift1 60s ease-in-out infinite alternate;
+  }
+  .nebula-2 {
+    bottom: -26vmax; right: -16vmax;
+    background: radial-gradient(circle, rgba(34, 211, 238, 0.3), transparent 62%);
+    animation: drift2 78s ease-in-out infinite alternate;
+  }
+  @keyframes drift1 {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to   { transform: translate3d(9vmax, 5vmax, 0) scale(1.28); }
+  }
+  @keyframes drift2 {
+    from { transform: translate3d(0, 0, 0) scale(1.15); }
+    to   { transform: translate3d(-8vmax, -6vmax) scale(1.15); }
+  }
+
+  /* ===== 银河拖拽轨迹画布 ===== */
+  #trail {
+    position: fixed; inset: 0; z-index: 1;
+    pointer-events: none;
+  }
+
+  /* ===== 页面布局 ===== */
+  .container {
+    position: relative; z-index: 2;
+    width: 100%; max-width: 960px;
+    margin: 0 auto;
+    padding: 40px 16px;
+  }
+
+  /* ===== 提示条 ===== */
+  .file-tip {
+    display: none; align-items: center; gap: 8px;
+    margin-bottom: 16px; padding: 11px 16px; border-radius: 12px;
+    background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.35);
+    color: var(--amber); font-size: 13px; animation: fadeUp .5s ease both;
+  }
+
+  /* ===== 头部 ===== */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 22px; animation: fadeUp .5s ease both;
+  }
+  .title-group { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 46px; height: 46px; border-radius: 13px;
+    background: linear-gradient(135deg, var(--accent), #a855f7);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; box-shadow: 0 8px 24px rgba(99, 102, 241, 0.45);
+  }
+  .title-group h1 { font-size: 22px; font-weight: 700; letter-spacing: .5px; }
+  .title-group p { font-size: 12.5px; color: var(--text-3); margin-top: 3px; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 7px 14px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; white-space: nowrap;
+    border: 1px solid var(--card-border);
+    background: var(--card); color: var(--text-2);
+    transition: all .3s;
+  }
+  .badge i {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: currentColor; display: inline-block;
+  }
+  .badge.streaming { color: #a5b4fc; border-color: rgba(99,102,241,.4); background: rgba(99,102,241,.12); }
+  .badge.streaming i { animation: pulse 1s ease-in-out infinite; }
+  .badge.done { color: var(--green); border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.1); }
+  .badge.error { color: var(--red); border-color: rgba(248,113,113,.35); background: rgba(248,113,113,.1); }
+
+  /* ===== 卡片 ===== */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 20px 60px rgba(2, 6, 23, 0.55);
+    animation: fadeUp .5s ease both;
+    margin-bottom: 18px;
+    overflow: hidden;
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 15px 20px; border-bottom: 1px solid var(--card-border);
+    flex-wrap: wrap;
+  }
+  .head-left { display: flex; align-items: center; gap: 12px; }
+  .step {
+    width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; color: #fff;
+    font-family: Consolas, monospace;
+    box-shadow: 0 6px 16px rgba(99, 102, 241, 0.4);
+  }
+  .card-title { font-size: 15.5px; font-weight: 700; }
+  .card-sub { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+  .endpoint {
+    font-size: 12px; color: var(--text-3); font-family: Consolas, "Courier New", monospace;
+    background: rgba(2, 6, 23, 0.4); padding: 4px 10px; border-radius: 7px;
+    word-break: break-all;
+  }
+  .card-body { padding: 18px 20px; }
+
+  /* ===== 表单 ===== */
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 7px; }
+  .field label { font-size: 12px; color: var(--text-3); font-weight: 600; letter-spacing: .3px; }
+  .field label b { color: var(--red); font-weight: 600; margin-left: 2px; }
+  .field input, .field textarea {
+    padding: 11px 14px; font-size: 14px;
+    background: rgba(2, 6, 23, 0.45);
+    border: 1.5px solid var(--card-border); border-radius: 11px;
+    color: var(--text-1); outline: none; font-family: inherit;
+    transition: border-color .25s, box-shadow .25s;
+    resize: vertical;
+  }
+  .field input::placeholder, .field textarea::placeholder { color: var(--text-3); }
+  .field input:focus, .field textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.18);
+  }
+  .field.full { grid-column: 1 / -1; }
+
+  .card-actions {
+    display: flex; align-items: center; justify-content: flex-end;
+    gap: 12px; margin-top: 16px; flex-wrap: wrap;
+  }
+  .hint { font-size: 12px; color: var(--text-3); margin-right: auto; }
+
+  /* ===== 按钮 ===== */
+  .btn {
+    padding: 11px 24px; border: none; border-radius: 11px;
+    font-size: 14.5px; font-weight: 600; cursor: pointer;
+    transition: all .25s; white-space: nowrap; font-family: inherit;
+  }
+  .btn:disabled { opacity: .45; cursor: not-allowed; transform: none !important; }
+  .btn-send {
+    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+    color: #fff; box-shadow: 0 8px 20px rgba(99, 102, 241, 0.4);
+  }
+  .btn-send:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(99, 102, 241, 0.55); }
+  .btn-danger {
+    background: linear-gradient(135deg, #f43f5e, #ef4444);
+    color: #fff; box-shadow: 0 8px 20px rgba(244, 63, 94, 0.35);
+  }
+  .btn-danger:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(244, 63, 94, 0.5); }
+  .btn-sync {
+    background: linear-gradient(135deg, var(--accent-2), var(--accent));
+    color: #fff; box-shadow: 0 8px 20px rgba(34, 211, 238, 0.35);
+    padding: 14px 34px; font-size: 15px;
+  }
+  .btn-sync:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 26px rgba(34, 211, 238, 0.5); }
+  .sync-center { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 8px 0; }
+  .sync-desc { font-size: 12.5px; color: var(--text-3); text-align: center; line-height: 1.7; }
+
+  /* ===== 响应区 ===== */
+  .resp-area {
+    display: none; margin-top: 16px;
+    border: 1px solid var(--card-border); border-radius: 12px;
+    overflow: hidden; background: rgba(2, 6, 23, 0.5);
+    animation: fadeUp .35s ease both;
+  }
+  .resp-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border-bottom: 1px solid var(--card-border);
+    flex-wrap: wrap;
+  }
+  .method { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px; font-family: Consolas, monospace; letter-spacing: .5px; }
+  .method.get { background: rgba(34, 211, 238, 0.15); color: #67e8f9; border: 1px solid rgba(34, 211, 238, 0.3); }
+  .method.post { background: rgba(99, 102, 241, 0.15); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.35); }
+  .method.delete { background: rgba(248, 113, 113, 0.15); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.3); }
+  .resp-url { font-size: 12.5px; color: var(--text-2); font-family: Consolas, monospace; word-break: break-all; }
+  .resp-meta { margin-left: auto; font-size: 11.5px; color: var(--text-3); font-family: Consolas, monospace; white-space: nowrap; }
+  .resp-json {
+    max-height: 340px; overflow: auto; padding: 14px 16px;
+    font-size: 12.5px; line-height: 1.7; color: #c7d2fe;
+    font-family: Consolas, "Courier New", monospace;
+    white-space: pre-wrap; word-break: break-word;
+    scrollbar-width: thin; scrollbar-color: rgba(99, 102, 241, 0.4) transparent;
+  }
+  .resp-json::-webkit-scrollbar { width: 8px; }
+  .resp-json::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.35); border-radius: 4px; }
+  .resp-json.err-json { color: var(--red); }
+
+  /* ===== 分页结果 ===== */
+  .page-stats {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--card-border);
+    font-size: 12.5px; color: var(--text-2); flex-wrap: wrap;
+  }
+  .page-stats b { color: var(--accent-2); font-family: Consolas, monospace; font-size: 14px; }
+  .tab-bar { display: flex; gap: 6px; }
+  .tab {
+    padding: 6px 14px; font-size: 12.5px; border-radius: 8px;
+    border: 1px solid var(--card-border); background: rgba(2, 6, 23, 0.35);
+    color: var(--text-2); cursor: pointer; transition: all .2s; font-family: inherit;
+  }
+  .tab.active { background: rgba(99, 102, 241, 0.18); border-color: rgba(99, 102, 241, 0.45); color: #a5b4fc; }
+  .tab:hover:not(.active) { color: var(--text-1); border-color: var(--text-3); }
+  .table-wrap { overflow-x: auto; max-height: 360px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--card-border); vertical-align: top; }
+  th { color: var(--text-3); font-size: 11.5px; font-weight: 600; white-space: nowrap; background: rgba(2, 6, 23, 0.35); position: sticky; top: 0; z-index: 1; }
+  tbody tr { transition: background .2s; }
+  tbody tr:hover { background: rgba(99, 102, 241, 0.08); cursor: pointer; }
+  td { color: var(--text-2); word-break: break-word; }
+  td.q { color: var(--text-1); font-weight: 500; min-width: 160px; }
+  td.a { min-width: 240px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ===== Toast ===== */
+  #toast {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+    z-index: 100; display: flex; flex-direction: column; gap: 8px;
+    align-items: center; pointer-events: none;
+  }
+  .toast {
+    padding: 10px 20px; border-radius: 12px; font-size: 13.5px;
+    background: rgba(2, 6, 23, 0.88); border: 1px solid var(--card-border);
+    color: var(--text-1); backdrop-filter: blur(10px);
+    animation: toastIn .3s ease both;
+    box-shadow: 0 10px 30px rgba(2, 6, 23, 0.5);
+    max-width: 80vw;
+  }
+  .toast.ok { border-color: rgba(52, 211, 153, 0.4); color: #6ee7b7; }
+  .toast.err { border-color: rgba(248, 113, 113, 0.4); color: #fca5a5; }
+  .toast.out { animation: toastOut .3s ease both; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+  @keyframes toastOut { from { opacity: 1; } to { opacity: 0; transform: translateY(-10px); } }
+
+  footer { text-align: center; color: var(--text-3); font-size: 12px; margin-top: 22px; animation: fadeUp .5s ease both .3s; }
+
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.72); } }
+
+  @media (max-width: 640px) {
+    .form-grid { grid-template-columns: 1fr; }
+    header { flex-direction: column; align-items: flex-start; gap: 12px; }
+    .card-head { flex-direction: column; align-items: flex-start; }
+    .resp-meta { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div id="space" aria-hidden="true">
+  <div class="nebula nebula-1"></div>
+  <div class="nebula nebula-2"></div>
+  <div class="star-layer layer-1"></div>
+  <div class="star-layer layer-2"></div>
+  <div class="star-layer layer-3"></div>
+  <div class="star-layer layer-4"></div>
+</div>
+<canvas id="trail"></canvas>
+
+<div class="container">
+  <div class="file-tip" id="file-tip">
+    ⚠ 请通过 <b>http://localhost:8080/test-faq.html</b> 访问本页面（直接双击打开 HTML 文件无法请求接口）。
+  </div>
+
+  <header>
+    <div class="title-group">
+      <div class="logo">❓</div>
+      <div>
+        <h1>FAQ 知识库接口测试台</h1>
+        <p>FaqController · /add /deleteFaq /update /getFaqByPage /syncToMilvus</p>
+      </div>
+    </div>
+    <span class="badge idle" id="status-badge"><i></i>就绪</span>
+  </header>
+
+  <!-- 01 新增 FAQ -->
+  <div class="card" id="card-add">
+    <div class="card-head">
+      <div class="head-left">
+        <div class="step">01</div>
+        <div>
+          <div class="card-title">新增 FAQ</div>
+          <div class="card-sub">插入一条 FAQ 记录到 MySQL</div>
+        </div>
+      </div>
+      <span class="endpoint">POST /add</span>
+    </div>
+    <div class="card-body">
+      <div class="form-grid">
+        <div class="field">
+          <label>ID</label>
+          <input type="text" id="add-id" placeholder="留空则使用默认值" autocomplete="off">
+        </div>
+        <div class="field">
+          <label>分类 ID（categoryId）</label>
+          <input type="number" id="add-categoryId" placeholder="正整数，选填" min="1">
+        </div>
+        <div class="field full">
+          <label>问题（question）<b>*</b></label>
+          <input type="text" id="add-question" placeholder="请输入问题内容" autocomplete="off">
+        </div>
+        <div class="field full">
+          <label>答案（answer）<b>*</b></label>
+          <textarea id="add-answer" rows="3" placeholder="请输入答案内容"></textarea>
+        </div>
+        <div class="field">
+          <label>状态（status）</label>
+          <input type="number" id="add-status" placeholder="0 / 1，选填" min="0">
+        </div>
+        <div class="field">
+          <label>使用次数（useCount）</label>
+          <input type="number" id="add-useCount" placeholder="非负整数，选填" min="0">
+        </div>
+      </div>
+      <div class="card-actions">
+        <span class="hint">请求体：Faq JSON</span>
+        <button class="btn btn-send" id="btn-add" onclick="addFaq()">提 交</button>
+      </div>
+      <div class="resp-area" id="resp-add"></div>
+    </div>
+  </div>
+
+  <!-- 02 删除 FAQ -->
+  <div class="card" id="card-delete">
+    <div class="card-head">
+      <div class="head-left">
+        <div class="step">02</div>
+        <div>
+          <div class="card-title">删除 FAQ</div>
+          <div class="card-sub">按 ID 删除一条 FAQ 记录</div>
+        </div>
+      </div>
+      <span class="endpoint">DELETE /deleteFaq?faqId=…</span>
+    </div>
+    <div class="card-body">
+      <div class="form-grid">
+        <div class="field full">
+          <label>FAQ ID（faqId）<b>*</b></label>
+          <input type="text" id="del-faqId" placeholder="请输入要删除的 FAQ ID" autocomplete="off">
+        </div>
+      </div>
+      <div class="card-actions">
+        <span class="hint">⚠ 删除后不可恢复</span>
+        <button class="btn btn-danger" id="btn-delete" onclick="deleteFaq()">删 除</button>
+      </div>
+      <div class="resp-area" id="resp-delete"></div>
+    </div>
+  </div>
+
+  <!-- 03 更新 FAQ -->
+  <div class="card" id="card-update">
+    <div class="card-head">
+      <div class="head-left">
+        <div class="step">03</div>
+        <div>
+          <div class="card-title">更新 FAQ</div>
+          <div class="card-sub">按 ID 更新 FAQ 内容，可点击下方分页表格行自动回填</div>
+        </div>
+      </div>
+      <span class="endpoint">POST /update</span>
+    </div>
+    <div class="card-body">
+      <div class="form-grid">
+        <div class="field">
+          <label>ID<b>*</b></label>
+          <input type="text" id="update-id" placeholder="必填，定位要更新的记录" autocomplete="off">
+        </div>
+        <div class="field">
+          <label>分类 ID（categoryId）</label>
+          <input type="number" id="update-categoryId" placeholder="正整数，选填" min="1">
+        </div>
+        <div class="field full">
+          <label>问题（question）<b>*</b></label>
+          <input type="text" id="update-question" placeholder="请输入问题内容" autocomplete="off">
+        </div>
+        <div class="field full">
+          <label>答案（answer）<b>*</b></label>
+          <textarea id="update-answer" rows="3" placeholder="请输入答案内容"></textarea>
+        </div>
+        <div class="field">
+          <label>状态（status）</label>
+          <input type="number" id="update-status" placeholder="0 / 1，选填" min="0">
+        </div>
+        <div class="field">
+          <label>使用次数（useCount）</label>
+          <input type="number" id="update-useCount" placeholder="非负整数，选填" min="0">
+        </div>
+      </div>
+      <div class="card-actions">
+        <span class="hint">请求体：Faq JSON</span>
+        <button class="btn btn-send" id="btn-update" onclick="updateFaq()">更 新</button>
+      </div>
+      <div class="resp-area" id="resp-update"></div>
+    </div>
+  </div>
+
+  <!-- 04 分页查询 -->
+  <div class="card" id="card-page">
+    <div class="card-head">
+      <div class="head-left">
+        <div class="step">04</div>
+        <div>
+          <div class="card-title">分页查询</div>
+          <div class="card-sub">支持按分类与关键字过滤，点击表格行可回填更新表单</div>
+        </div>
+      </div>
+      <span class="endpoint">GET /getFaqByPage/{page}/{size}</span>
+    </div>
+    <div class="card-body">
+      <div class="form-grid">
+        <div class="field">
+          <label>页码（page）<b>*</b></label>
+          <input type="number" id="page-page" placeholder="从 1 开始" min="1" value="1">
+        </div>
+        <div class="field">
+          <label>每页条数（size）<b>*</b></label>
+          <input type="number" id="page-size" placeholder="如 10" min="1" value="10">
+        </div>
+        <div class="field">
+          <label>分类 ID（categoryId）</label>
+          <input type="number" id="page-categoryId" placeholder="选填，正整数" min="1">
+        </div>
+        <div class="field">
+          <label>关键字（keyword）</label>
+          <input type="text" id="page-keyword" placeholder="选填，模糊匹配问题" autocomplete="off">
+        </div>
+      </div>
+      <div class="card-actions">
+        <span class="hint">返回 R 对象：data.faqs + data.total</span>
+        <button class="btn btn-send" id="btn-page" onclick="queryPage()">查 询</button>
+      </div>
+      <div class="resp-area" id="resp-page">
+        <div id="page-head"></div>
+        <div class="page-stats">
+          <span>共 <b id="page-total">--</b> 条匹配 · 本页 <b id="page-count">--</b> 条</span>
+          <div class="tab-bar">
+            <button class="tab active" data-panel="page-table">表格</button>
+            <button class="tab" data-panel="page-json">JSON</button>
+          </div>
+        </div>
+        <div class="panel active" id="page-table">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th><th>分类ID</th><th>问题</th><th>答案</th><th>状态</th><th>使用次数</th>
+                </tr>
+              </thead>
+              <tbody id="page-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel" id="page-json"><pre class="resp-json" id="page-json-pre"></pre></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 05 同步 Milvus -->
+  <div class="card" id="card-sync">
+    <div class="card-head">
+      <div class="head-left">
+        <div class="step">05</div>
+        <div>
+          <div class="card-title">同步到 Milvus</div>
+          <div class="card-sub">将 MySQL 中的 FAQ 数据一键同步至 Milvus 向量库</div>
+        </div>
+      </div>
+      <span class="endpoint">GET /syncToMilvus</span>
+    </div>
+    <div class="card-body">
+      <div class="sync-center">
+        <button class="btn btn-sync" id="btn-sync" onclick="syncToMilvus()">🛰 一键同步到 Milvus</button>
+        <p class="sync-desc">执行 faqService.syncMysqlToVector()，同步完成后可在 RAG 知识库中检索到最新 FAQ 内容</p>
+      </div>
+      <div class="resp-area" id="resp-sync"></div>
+    </div>
+  </div>
+
+  <footer>FaqController 全接口测试 · Spring Boot + MySQL → Milvus 向量化同步</footer>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  let lastFaqs = [];
+
+  /* ===== 状态徽章 ===== */
+  const STATUS = {
+    idle:  ['就绪', 'idle'],
+    busy:  ['请求中', 'streaming'],
+    done:  ['已完成', 'done'],
+    error: ['出错', 'error']
+  };
+  function setStatus(type) {
+    const badge = $('status-badge');
+    badge.className = 'badge ' + STATUS[type][1];
+    badge.innerHTML = '<i></i>' + STATUS[type][0];
+  }
+
+  /* ===== Toast 提示 ===== */
+  let toastTimer = null;
+  function showToast(msg, type) {
+    if (toastTimer) { clearTimeout(toastTimer); $('toast').innerHTML = ''; }
+    const t = document.createElement('div');
+    t.className = 'toast ' + (type === 'ok' ? 'ok' : 'err');
+    t.textContent = msg;
+    $('toast').appendChild(t);
+    toastTimer = setTimeout(() => {
+      t.classList.add('out');
+      setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 300);
+    }, 2600);
+  }
+
+  /* ===== 参数校验 ===== */
+  function parsePosInt(v, name) {
+    if (!v) { showToast('请输入' + name, 'err'); return undefined; }
+    const n = Number(v);
+    if (!Number.isInteger(n) || n <= 0) { showToast(name + '必须是正整数', 'err'); return undefined; }
+    return n;
+  }
+
+  /* ===== 响应渲染 ===== */
+  function methodClass(method) {
+    return method === 'DELETE' ? 'delete' : (method === 'POST' ? 'post' : 'get');
+  }
+  function buildHead(container, method, url, resp, ms) {
+    const head = document.createElement('div');
+    head.className = 'resp-head';
+    const m = document.createElement('span');
+    m.className = 'method ' + methodClass(method);
+    m.textContent = method;
+    const u = document.createElement('code');
+    u.className = 'resp-url';
+    u.textContent = url;
+    const meta = document.createElement('span');
+    meta.className = 'resp-meta';
+    meta.textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false }) + ' · HTTP ' + (resp ? resp.status : '—') + ' · ' + ms + 'ms';
+    head.appendChild(m); head.appendChild(u); head.appendChild(meta);
+    container.appendChild(head);
+  }
+  function renderResp(cardId, method, url, resp, data, ms) {
+    const area = $('resp-' + cardId);
+    area.style.display = 'block';
+    area.innerHTML = '';
+    buildHead(area, method, url, resp, ms);
+    const pre = document.createElement('pre');
+    pre.className = 'resp-json';
+    // 网络失败(resp=null)、HTTP 非 2xx、或后端返回 code!=200 时统一按错误样式标红
+    const isErr = !resp || !resp.ok ||
+      (data && typeof data === 'object' && data.code !== undefined && data.code !== 200);
+    if (isErr) {
+      pre.classList.add('err-json');
+      if (data && data.raw !== undefined) {
+        pre.textContent = (resp ? 'HTTP ' + resp.status + ' ' + resp.statusText + '\n' : '') + String(data.raw);
+      } else {
+        pre.textContent = JSON.stringify(data, null, 2);
+      }
+    } else {
+      pre.textContent = (typeof data === 'string') ? data : JSON.stringify(data, null, 2);
+    }
+    area.appendChild(pre);
+  }
+
+  /* ===== 通用请求封装 ===== */
+  async function doRequest(cardId, method, url, body, onOk) {
+    const btn = $('btn-' + cardId);
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const origin = btn.textContent;
+    btn.textContent = '请求中…';
+    setStatus('busy');
+    const t0 = performance.now();
+    let resp = null, data = null;
+    try {
+      const opts = { method: method, headers: {} };
+      if (body !== undefined) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      resp = await fetch(url, opts);
+      const text = await resp.text();
+      try { data = JSON.parse(text); } catch (e) { data = { raw: text }; }
+      const ms = Math.round(performance.now() - t0);
+      if (onOk) onOk(cardId, method, url, resp, data, ms);
+      else renderResp(cardId, method, url, resp, data, ms);
+      setStatus(resp.ok && data && data.code === 200 ? 'done' : 'error');
+    } catch (err) {
+      const ms = Math.round(performance.now() - t0);
+      renderResp(cardId, method, url, null, { raw: '请求失败：' + (err.message || '请确认后端服务已启动') }, ms);
+      setStatus('error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origin;
+    }
+  }
+
+  /* ===== 01 新增 FAQ ===== */
+  function buildFaqPayload(prefix) {
+    const p = {};
+    const id = $(prefix + '-id').value.trim();
+    if (id) p.id = id;
+    const categoryId = $(prefix + '-categoryId').value.trim();
+    if (categoryId) { const n = parsePosInt(categoryId, '分类 ID'); if (n === undefined) return null; p.categoryId = n; }
+    const question = $(prefix + '-question').value.trim();
+    if (!question) { showToast('问题（question）不能为空', 'err'); return null; }
+    p.question = question;
+    const answer = $(prefix + '-answer').value.trim();
+    if (!answer) { showToast('答案（answer）不能为空', 'err'); return null; }
+    p.answer = answer;
+    const status = $(prefix + '-status').value.trim();
+    if (status) { const n = Number(status); if (!Number.isInteger(n) || n < 0) { showToast('状态（status）必须是非负整数', 'err'); return null; } p.status = n; }
+    const useCount = $(prefix + '-useCount').value.trim();
+    if (useCount) { const n = Number(useCount); if (!Number.isInteger(n) || n < 0) { showToast('使用次数（useCount）必须是非负整数', 'err'); return null; } p.useCount = n; }
+    return p;
+  }
+  function addFaq() {
+    const p = buildFaqPayload('add');
+    if (!p) return;
+    doRequest('add', 'POST', 'add', p);
+  }
+
+  /* ===== 02 删除 FAQ ===== */
+  function deleteFaq() {
+    const faqId = $('del-faqId').value.trim();
+    if (!faqId) { showToast('请输入要删除的 FAQ ID', 'err'); return; }
+    doRequest('delete', 'DELETE', 'deleteFaq?faqId=' + encodeURIComponent(faqId));
+  }
+
+  /* ===== 03 更新 FAQ ===== */
+  function updateFaq() {
+    if (!$('update-id').value.trim()) { showToast('更新时必须填写 ID', 'err'); return; }
+    const p = buildFaqPayload('update');
+    if (!p) return;
+    doRequest('update', 'POST', 'update', p);
+  }
+
+  /* ===== 04 分页查询 ===== */
+  function renderPage(cardId, method, url, resp, data, ms) {
+    const area = $('resp-page');
+    area.style.display = 'block';
+    // 记住用户当前选中的 Tab，重新查询后保持
+    const activeTabEl = area.querySelector('.tab.active');
+    const keepPanel = (activeTabEl && activeTabEl.dataset.panel) || 'page-table';
+    area.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    area.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    $('page-head').innerHTML = '';
+    buildHead($('page-head'), method, url, resp, ms);
+    const body = (data && data.code === 200 && data.data) ? data.data : null;
+    const list = (body && Array.isArray(body.faqs)) ? body.faqs : [];
+    lastFaqs = list;
+    $('page-total').textContent = body ? body.total : '--';
+    $('page-count').textContent = list.length;
+    const tbody = $('page-tbody');
+    tbody.innerHTML = '';
+    if (!list.length) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 6;
+      td.textContent = body ? '暂无匹配的 FAQ 数据' : '响应中未包含分页数据，请切换 JSON 查看详情';
+      td.style.textAlign = 'center';
+      td.style.padding = '26px 0';
+      td.style.color = 'var(--text-3)';
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    } else {
+      list.forEach((f, i) => {
+        const tr = document.createElement('tr');
+        tr.dataset.idx = i;
+        tr.title = '点击回填到「更新 FAQ」表单';
+        [f.id, f.categoryId, f.question, f.answer, f.status, f.useCount].forEach((v, j) => {
+          const td = document.createElement('td');
+          td.textContent = (v === null || v === undefined || v === '') ? '—' : String(v);
+          if (j === 2) td.className = 'q';
+          if (j === 3) td.className = 'a';
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+    }
+    $('page-json-pre').textContent = JSON.stringify(data, null, 2);
+    const keepTab = area.querySelector('.tab[data-panel="' + keepPanel + '"]');
+    if (keepTab) keepTab.classList.add('active');
+    const keepPanelEl = $(keepPanel);
+    if (keepPanelEl) keepPanelEl.classList.add('active');
+  }
+  function queryPage() {
+    const page = parsePosInt($('page-page').value.trim(), '页码 page');
+    if (page === undefined) return;
+    const size = parsePosInt($('page-size').value.trim(), '每页条数 size');
+    if (size === undefined) return;
+    let url = 'getFaqByPage/' + page + '/' + size;
+    const qs = [];
+    const categoryId = $('page-categoryId').value.trim();
+    if (categoryId) { const n = parsePosInt(categoryId, '分类 ID'); if (n === undefined) return; qs.push('categoryId=' + n); }
+    const keyword = $('page-keyword').value.trim();
+    if (keyword) qs.push('keyword=' + encodeURIComponent(keyword));
+    if (qs.length) url += '?' + qs.join('&');
+    doRequest('page', 'GET', url, undefined, renderPage);
+  }
+
+  /* ===== 05 同步 Milvus ===== */
+  function syncToMilvus() {
+    doRequest('sync', 'GET', 'syncToMilvus');
+  }
+
+  /* ===== 分页 Tab 切换 ===== */
+  $('resp-page').addEventListener('click', e => {
+    const tab = e.target.closest('.tab');
+    if (!tab || !tab.dataset.panel) return;
+    const area = $('resp-page');
+    area.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    area.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    $(tab.dataset.panel).classList.add('active');
+  });
+
+  /* ===== 表格行回填更新表单 ===== */
+  function fillForm(f) {
+    $('update-id').value = f.id || '';
+    $('update-categoryId').value = (f.categoryId === null || f.categoryId === undefined) ? '' : f.categoryId;
+    $('update-question').value = f.question || '';
+    $('update-answer').value = f.answer || '';
+    $('update-status').value = (f.status === null || f.status === undefined) ? '' : f.status;
+    $('update-useCount').value = (f.useCount === null || f.useCount === undefined) ? '' : f.useCount;
+  }
+  $('page-tbody').addEventListener('click', e => {
+    const tr = e.target.closest('tr');
+    if (!tr || tr.dataset.idx === undefined || !lastFaqs.length) return;
+    const f = lastFaqs[parseInt(tr.dataset.idx, 10)];
+    if (!f) return;
+    fillForm(f);
+    showToast('已回填到「更新 FAQ」表单', 'ok');
+    $('card-update').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  /* ===== 回车提交 ===== */
+  ['add-id', 'add-question', 'add-categoryId', 'add-status', 'add-useCount'].forEach(id => {
+    $(id).addEventListener('keydown', e => { if (e.key === 'Enter') addFaq(); });
+  });
+  ['del-faqId'].forEach(id => {
+    $(id).addEventListener('keydown', e => { if (e.key === 'Enter') deleteFaq(); });
+  });
+  ['update-id', 'update-question', 'update-categoryId', 'update-status', 'update-useCount'].forEach(id => {
+    $(id).addEventListener('keydown', e => { if (e.key === 'Enter') updateFaq(); });
+  });
+  ['page-page', 'page-size', 'page-categoryId', 'page-keyword'].forEach(id => {
+    $(id).addEventListener('keydown', e => { if (e.key === 'Enter') queryPage(); });
+  });
+
+  /* ===== 3D 星空生成 ===== */
+  function buildStarfield() {
+    const layers = [
+      { el: 'layer-1', count: 90, min: 1, max: 1.6, z: 170, colors: ['#ffffff', '#dbe4ff', '#c7d2fe'] },
+      { el: 'layer-2', count: 70, min: 1.4, max: 2.2, z: 130, colors: ['#ffffff', '#a5f3fc', '#e0e7ff'] },
+      { el: 'layer-3', count: 55, min: 1.8, max: 2.8, z: 95, colors: ['#c4b5fd', '#93c5fd', '#ffffff'] },
+      { el: 'layer-4', count: 40, min: 2.2, max: 3.4, z: 70, colors: ['#f0abfc', '#ffffff', '#a5b4fc'] }
+    ];
+    layers.forEach(cfg => {
+      const layer = document.querySelector('.' + cfg.el);
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < cfg.count; i++) {
+        const s = document.createElement('span');
+        s.className = 'star';
+        const size = cfg.min + Math.random() * (cfg.max - cfg.min);
+        const color = cfg.colors[(Math.random() * cfg.colors.length) | 0];
+        const z = (Math.random() * 2 - 1) * cfg.z;
+        s.style.cssText =
+          'left:' + (Math.random() * 100).toFixed(2) + '%;' +
+          'top:' + (Math.random() * 100).toFixed(2) + '%;' +
+          'width:' + size.toFixed(2) + 'px;height:' + size.toFixed(2) + 'px;' +
+          'background:' + color + ';' +
+          'box-shadow:0 0 ' + (size * 2.8).toFixed(1) + 'px ' + (size * 0.8).toFixed(1) + 'px ' + color + ';' +
+          'transform:translate3d(0,0,' + z.toFixed(0) + 'px);' +
+          '--tw:' + (2 + Math.random() * 4).toFixed(2) + 's;animation-delay:' + (Math.random() * 4).toFixed(2) + 's';
+        frag.appendChild(s);
+      }
+      layer.appendChild(frag);
+    });
+  }
+
+  /* ===== 银河拖拽轨迹 ===== */
+  const canvas = $('trail');
+  const ctx = canvas.getContext('2d');
+  let W = 0, H = 0;
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const particles = [];
+  let rafId = null;
+  let lastSpawn = 0;
+
+  function resizeTrail() {
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resizeTrail);
+  resizeTrail();
+
+  function spawnTrail(x, y) {
+    const hue = 185 + (x / Math.max(W, 1)) * 135;
+    for (let i = 0; i < 3; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 0.3 + Math.random() * 1.4;
+      particles.push({
+        x: x + (Math.random() - 0.5) * 6,
+        y: y + (Math.random() - 0.5) * 6,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 0.25,
+        life: 1,
+        decay: 0.02 + Math.random() * 0.025,
+        size: 0.8 + Math.random() * 2.4,
+        hue: hue + (Math.random() * 30 - 15)
+      });
+    }
+    if (particles.length > 150) particles.splice(0, particles.length - 150);
+  }
+
+  function tickTrail() {
+    ctx.clearRect(0, 0, W, H);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= p.decay;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      const px = p.x, py = p.y;
+      p.x += p.vx; p.y += p.vy;
+      p.vx *= 0.985; p.vy *= 0.985;
+      ctx.strokeStyle = 'hsla(' + p.hue.toFixed(0) + ', 95%, ' + (62 + p.life * 18).toFixed(0) + '%, ' + (p.life * 0.9).toFixed(3) + ')';
+      ctx.lineWidth = p.size * p.life;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      ctx.fillStyle = 'hsla(' + p.hue.toFixed(0) + ', 100%, 82%, ' + (p.life * 0.85).toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 0.9 * p.life + 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    rafId = particles.length ? requestAnimationFrame(tickTrail) : null;
+  }
+
+  function pushTrail(x, y) {
+    spawnTrail(x, y);
+    if (!rafId) rafId = requestAnimationFrame(tickTrail);
+  }
+
+  window.addEventListener('mousemove', e => {
+    const now = performance.now();
+    if (now - lastSpawn < 12) return;
+    lastSpawn = now;
+    pushTrail(e.clientX, e.clientY);
+  });
+  window.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    const now = performance.now();
+    if (now - lastSpawn < 20) return;
+    lastSpawn = now;
+    pushTrail(t.clientX, t.clientY);
+  }, { passive: true });
+
+  /* ===== 初始化 ===== */
+  buildStarfield();
+  if (location.protocol === 'file:') {
+    $('file-tip').style.display = 'flex';
+  }
+
+  window.addFaq = addFaq;
+  window.deleteFaq = deleteFaq;
+  window.updateFaq = updateFaq;
+  window.queryPage = queryPage;
+  window.syncToMilvus = syncToMilvus;
+})();
+</script>
+</body>
+</html>
